@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use zwidth::detectors::Scanner;
-use zwidth::fetch::{github_blob_to_raw, github_tree_to_api_url, validate_public_http_url};
+use zwidth::fetch::{
+    filter_github_tree_paths, github_blob_to_raw, github_tree_to_api_url, validate_public_http_url,
+};
 use zwidth::github::{parse_added_lines_from_patch, repo_relative_path, select_inline_comments};
 use zwidth::model::{Category, Severity};
 use zwidth::output::{self, OutputFormat};
@@ -263,9 +265,50 @@ fn pre_install_url_mode_and_github_url_rewriting() {
         "file://{}",
         fixture_dir("malicious/skills/evil-skill/SKILL.md").display()
     );
-    let report = scan_url(&skill_url, &rules).expect("scan file:// url");
+    let report = scan_url(&skill_url, false, &rules).expect("scan file:// url");
     assert!(!report.findings.is_empty());
     assert!(report.findings.iter().any(|f| f.category == Category::EncodedPayload));
+}
+
+#[test]
+fn enc003_ignores_non_ascii_codepoint_tables_and_repo_root_skips_general_docs() {
+    let rules = load_rules(None).expect("rules");
+    let scanner = Scanner::new(&rules).expect("scanner");
+
+    let py_snippet = r#"INVISIBLE_EXTRA = set("\u034f\u115f\u1160\u17b4\u17b5\u3164\uffa0")"#;
+    let findings = scanner.scan_text("skill-guard.py", py_snippet);
+    assert!(
+        !findings.iter().any(|f| f.rule_id == "ENC003"),
+        "expected non-ASCII codepoint table not to trigger ENC003, got: {findings:#?}"
+    );
+
+    let paths = vec![
+        "README.md".to_string(),
+        "docs/install.md".to_string(),
+        "examples/triage.md".to_string(),
+        ".github/scripts/skill-guard.py".to_string(),
+        "AGENTS.md".to_string(),
+        ".mcp.json".to_string(),
+        "skills/sec/SKILL.md".to_string(),
+        "skills/sec/scripts/helper.py".to_string(),
+    ];
+
+    let scoped: Vec<String> = filter_github_tree_paths(&paths, false)
+        .into_iter()
+        .map(|(p, _)| p)
+        .collect();
+    assert_eq!(
+        scoped,
+        vec![
+            ".mcp.json",
+            "AGENTS.md",
+            "skills/sec/SKILL.md",
+            "skills/sec/scripts/helper.py",
+        ]
+    );
+
+    let all = filter_github_tree_paths(&paths, true);
+    assert_eq!(all.len(), paths.len());
 }
 
 #[test]

@@ -58,14 +58,18 @@ fn url_encoded_regex() -> &'static Regex {
 }
 
 fn is_printable_human_text(bytes: &[u8]) -> Option<String> {
-    if bytes.len() < 10 {
+    is_printable_human_text_min(bytes, 10)
+}
+
+fn is_printable_human_text_min(bytes: &[u8], min_len: usize) -> Option<String> {
+    if bytes.len() < min_len {
         return None;
     }
     let Ok(s) = std::str::from_utf8(bytes) else {
         return None;
     };
     let total = s.chars().count();
-    if total < 10 {
+    if total < min_len {
         return None;
     }
     let printable = s
@@ -177,11 +181,7 @@ fn decode_escapes(raw: &str) -> Option<String> {
             out.push(c);
         }
     }
-    if out.chars().count() >= 6 {
-        Some(out)
-    } else {
-        None
-    }
+    is_printable_human_text_min(out.as_bytes(), 6)
 }
 
 fn decode_url_encoded(raw: &str) -> Option<String> {
