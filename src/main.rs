@@ -69,6 +69,10 @@ enum Commands {
         /// Skill or agent file URL (raw URL, GitHub blob/tree/repo URL, or file:// URL)
         url: String,
 
+        /// Scan all text/markdown/config files in a repo URL instead of only agent/skill paths
+        #[arg(long)]
+        all: bool,
+
         /// Output format: pretty, sarif, json, markdown
         #[arg(short, long, default_value = "pretty")]
         format: String,
@@ -161,6 +165,7 @@ fn run() -> Result<ExitCode> {
 
         Commands::CheckUrl {
             url,
+            all,
             format,
             output: out_path,
             rules,
@@ -171,7 +176,7 @@ fn run() -> Result<ExitCode> {
             let threshold = Severity::from_str_loose(&fail_on)
                 .with_context(|| format!("invalid --fail-on severity `{fail_on}`"))?;
             let loaded_rules = load_rules(rules.as_deref())?;
-            let report = scan_url(&url, &loaded_rules)?;
+            let report = scan_url(&url, all, &loaded_rules)?;
 
             let rendered = output::render(&report, fmt, no_color)?;
             if let Some(path) = &out_path {

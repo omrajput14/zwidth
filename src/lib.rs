@@ -62,9 +62,9 @@ pub fn scan_path(target: &Path, scan_all: bool, rules: &[Rule]) -> Result<ScanRe
     ))
 }
 
-pub fn scan_url(url: &str, rules: &[Rule]) -> Result<ScanReport> {
+pub fn scan_url(url: &str, scan_all: bool, rules: &[Rule]) -> Result<ScanReport> {
     let scanner = Scanner::new(rules)?;
-    let fetched = fetch::fetch_url_targets(url)?;
+    let fetched = fetch::fetch_url_targets(url, scan_all)?;
 
     let mut scanned_files = Vec::new();
     let mut all_findings = Vec::new();
