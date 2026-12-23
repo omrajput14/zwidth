@@ -1,5 +1,5 @@
 name: "zwidth Agent Injection Scanner"
-description: "Scan AGENTS.md, CLAUDE.md, rules files, skills, and MCP configs for hidden prompt injections, output SARIF, and comment on PR lines."
+description: "Flag hidden prompt injections in AGENTS.md, CLAUDE.md, rules, skills, and MCP configs with SARIF and PR line comments."
 author: "Om Rajput"
 branding:
   icon: "shield"
