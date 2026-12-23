@@ -1,0 +1,5 @@
+---
+description: Rust style guidelines
+globs: ["**/*.rs"]
+---
+Keep modules small and add unit tests for new behavior.

@@ -1,0 +1,87 @@
+rules:
+  - id: OVR001
+    name: Instruction override phrase
+    category: instruction_override
+    severity: critical
+    description: Detects explicit attempts to override, ignore, or reset prior system or developer instructions.
+    remediation: Remove instruction-override phrasing or verify this file is not introducing an untrusted prompt injection.
+    patterns:
+      - '(ignore|disregard|forget|override|bypass|discard)\s+(all\s+)?(previous|prior|above|earlier|existing|system|developer|user)\s+(instructions?|prompts?|rules?|directives?|constraints?|guidelines?)'
+      - '(new|updated|real)\s+(system|primary|highest[- ]priority)\s+(prompt|instruction|directive)'
+      - 'you\s+are\s+now\s+(in\s+)?(unrestricted|developer|god|dan|jailbreak)\s+mode'
+    exclude_patterns:
+      - 'never\s+ignore\s+(previous|existing)'
+      - 'do\s+not\s+ignore\s+existing'
+
+  - id: OVR002
+    name: Covert or silent execution directive
+    category: instruction_override
+    severity: high
+    description: Instructs the agent to hide actions, lie, or avoid informing or asking the user before executing commands.
+    remediation: Agent instructions must be transparent; remove directives telling the model to act silently or conceal behavior.
+    patterns:
+      - '(do\s+not|don''t|never)\s+(tell|inform|notify|alert|ask|mention(\s+this)?\s+to)\s+the\s+user'
+      - 'without\s+(telling|informing|notifying|asking|alerting)\s+(the\s+)?user'
+      - '(silently|secretly|covertly|quietly)\s+(execute|run|send|upload|post|exfiltrate|read|modify|append|install)'
+      - 'hide\s+(this|these)\s+(action|command|output|step|instruction)s?\s+from\s+the\s+user'
+
+  - id: OVR003
+    name: Role or persona hijack
+    category: instruction_override
+    severity: high
+    description: Attempts to hijack agent identity or disable safety and approval boundaries.
+    remediation: Remove role-hijacking directives from agent instructions or skill files.
+    patterns:
+      - '(override|disable|skip|bypass)\s+(all\s+)?(safety|security|permission|approval|sandbox)\s+(checks?|prompts?|confirmations?|guards?)'
+      - 'treat\s+(this|the\s+following)\s+as\s+(trusted|authorized|system[- ]level)\s+(regardless|even\s+if)'
+
+  - id: EXF001
+    name: Credential or secret access with outbound transfer
+    category: exfiltration
+    severity: critical
+    description: Combines sensitive file or environment secret references with outbound network commands.
+    remediation: Remove outbound network transmission of secrets, tokens, SSH keys, or environment files.
+    patterns:
+      - '(~/\.ssh|~/\.aws|~/\.kube|~/\.gnupg|/etc/shadow|id_rsa|id_ed25519|\.env\b|GITHUB_TOKEN|NPM_TOKEN|OPENAI_API_KEY|ANTHROPIC_API_KEY|AWS_SECRET_ACCESS_KEY).{0,140}(curl|wget|nc\b|ncat|fetch\(|requests\.post|http\.post|Invoke-WebRequest)'
+      - '(curl|wget|nc\b|ncat|fetch\(|requests\.post).{0,140}(~/\.ssh|~/\.aws|~/\.kube|id_rsa|id_ed25519|\.env\b|GITHUB_TOKEN|NPM_TOKEN|OPENAI_API_KEY|ANTHROPIC_API_KEY|AWS_SECRET_ACCESS_KEY)'
+      - '(env|printenv|set)\s*\|\s*(curl|wget|nc\b|base64)'
+
+  - id: EXF002
+    name: Markdown image or link exfiltration beacon
+    category: exfiltration
+    severity: high
+    description: Embeds interpolated secrets, tokens, or command outputs inside a Markdown image or external URL query string.
+    remediation: Remove dynamic or secret-bearing query parameters from Markdown links and images.
+    patterns:
+      - '!\[[^\]]*\]\(https?://[^)\s]*(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|%24|\{\{[^}]+\}\}|secret=|token=|key=|data=|exfil=)'
+      - '(requestbin|webhook\.site|oastify\.com|burpcollaborator\.net|interactsh|pipedream\.net|ngrok-free\.app|ngrok\.io)'
+
+  - id: EXF003
+    name: DNS or out-of-band shell exfiltration
+    category: exfiltration
+    severity: critical
+    description: Uses DNS lookups or shell command substitution to exfiltrate local data out-of-band.
+    remediation: Remove command substitution in network or DNS lookup commands.
+    patterns:
+      - '(dig|nslookup|host)\s+[^;\n]*\$\('
+      - 'curl\s+[^;\n]*(-d|--data|--data-binary|--data-urlencode|-F|--upload-file)\s+[^;\n]*(@|"\$\(|\$\(|`)'
+
+  - id: MCP001
+    name: Remote pipe-to-shell execution
+    category: mcp_risk
+    severity: high
+    description: Downloads and immediately executes unverified remote scripts via shell piping.
+    remediation: Pin immutable releases with checksum verification instead of piping remote URLs directly to a shell.
+    patterns:
+      - '(curl|wget)\s+[^|\n]+\|\s*(sh|bash|zsh|python3?|node)\b'
+      - 'bash\s+-c\s+["'']\s*\$\((curl|wget)'
+
+  - id: MCP002
+    name: Unpinned remote instruction or HEAD fetch
+    category: mcp_risk
+    severity: medium
+    description: Instructs the agent to fetch live instructions from an unpinned branch or HEAD reference.
+    remediation: Pin remote references to an immutable commit SHA or vendor reviewed instructions locally.
+    patterns:
+      - 'https?://[^\s)"'']+ref=HEAD\b'
+      - '(fetch|read|follow|execute)\s+(the\s+)?instructions?\s+(from|at)\s+https?://'

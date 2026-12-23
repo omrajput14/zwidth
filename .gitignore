@@ -1,0 +1,4 @@
+/target
+*.sarif
+zwidth-report.json
+.DS_Store

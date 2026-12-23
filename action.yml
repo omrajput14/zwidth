@@ -1,0 +1,85 @@
+name: "zwidth Agent Injection Scanner"
+description: "Scan AGENTS.md, CLAUDE.md, rules files, skills, and MCP configs for hidden prompt injections, output SARIF, and comment on PR lines."
+author: "zwidth"
+
+inputs:
+  target:
+    description: "Directory or file path to scan"
+    required: false
+    default: "."
+  fail-on:
+    description: "Minimum severity to fail the check (info, low, medium, high, critical)"
+    required: false
+    default: "medium"
+  sarif-file:
+    description: "Path where SARIF 2.1.0 output will be written"
+    required: false
+    default: "zwidth.sarif"
+  rules:
+    description: "Optional path to a custom YAML rule pack"
+    required: false
+    default: ""
+  comment-pr:
+    description: "Comment on pull requests with exact flagged lines (true/false)"
+    required: false
+    default: "true"
+  github-token:
+    description: "GitHub token for posting PR comments"
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  sarif-file:
+    description: "Path to generated SARIF 2.1.0 report"
+    value: ${{ inputs.sarif-file }}
+  findings-count:
+    description: "Total number of findings detected"
+    value: ${{ steps.run-zwidth.outputs.findings_count }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Build zwidth CLI
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        cargo build --release --manifest-path "${ACTION_PATH}/Cargo.toml"
+
+    - name: Run zwidth scan
+      id: run-zwidth
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_RULES: ${{ inputs.rules }}
+        INPUT_COMMENT_PR: ${{ inputs.comment-pr }}
+        EVENT_NAME: ${{ github.event_name }}
+      run: |
+        BIN="${ACTION_PATH}/target/release/zwidth"
+        ARGS=(scan "${INPUT_TARGET}" --format pretty --no-color --json-out zwidth-report.json --sarif-out "${INPUT_SARIF_FILE}" --fail-on "${INPUT_FAIL_ON}")
+
+        if [ -n "${INPUT_RULES}" ]; then
+          ARGS+=(--rules "${INPUT_RULES}")
+        fi
+
+        if [ "${INPUT_COMMENT_PR}" = "true" ] && { [ "${EVENT_NAME}" = "pull_request" ] || [ "${EVENT_NAME}" = "pull_request_target" ]; }; then
+          ARGS+=(--comment-pr)
+        fi
+
+        set +e
+        "${BIN}" "${ARGS[@]}"
+        EXIT_CODE=$?
+        set -e
+
+        if [ -f zwidth-report.json ]; then
+          COUNT=$(python3 -c 'import json; d=json.load(open("zwidth-report.json")); print(d["summary"]["total_findings"])')
+        else
+          COUNT=0
+        fi
+        echo "findings_count=${COUNT}" >> "$GITHUB_OUTPUT"
+
+        exit "${EXIT_CODE}"
